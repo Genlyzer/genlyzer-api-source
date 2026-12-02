@@ -1,6 +1,7 @@
 app$add_get(
   path = "/v1/gene-sets",
   FUN = function(request, response) {
+    require_supabase_auth(request)
     organism <- request$parameters_query[["organism"]]
     collection_value <- request$parameters_query[["collection"]]
     parsed_collection_value <- tryCatch(
@@ -56,6 +57,40 @@ app$add_get(
 )
 
 app$add_route("/v1/gene-sets", method = "OPTIONS", FUN = function(req, res) {
+  res$set_header("Access-Control-Allow-Origin", "*")
+  res$set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+  res$set_header("Access-Control-Allow-Headers", CORS_ALLOWED_HEADERS)
+  res$set_header("Access-Control-Max-Age", "86400")
+})
+
+app$add_get(
+  path = "/v1/gene-info",
+  FUN = function(request, response) {
+    require_supabase_auth(request)
+    organism <- tryCatch(
+      validate_local_gene_info_request(request$parameters_query[["organism"]]),
+      error = function(e) {
+        raise(
+          error_bad_request(
+            "Invalid gene-info request", conditionMessage(e)
+          )
+        )
+      }
+    )
+
+    response_payload <- GENE_INFO_JSON_CACHE[[organism]]
+    if (is.null(response_payload)) {
+      message("Gene-info JSON cache is unavailable for organism: ", organism)
+      raise(error_internal_error("Failed to load gene annotation data"))
+    }
+
+    response$set_body(response_payload)
+    response$set_content_type("application/json")
+    response
+  }
+)
+
+app$add_route("/v1/gene-info", method = "OPTIONS", FUN = function(req, res) {
   res$set_header("Access-Control-Allow-Origin", "*")
   res$set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
   res$set_header("Access-Control-Allow-Headers", CORS_ALLOWED_HEADERS)

@@ -43,12 +43,15 @@ uploads, and running or retrieving DE, exploration, GSEA, ORA, and correlation
 ORA results. See the route definitions and OpenAPI contract for exact request
 and response details.
 
+The browser-local reference-data endpoints (`GET /v1/gene-info` and
+`GET /v1/gene-sets`) require a valid access token in the Bearer
+Authorization header. Missing
+auth configuration or an unavailable auth service fails closed rather than
+serving reference data.
+
 ## Calculations and scientific limitations
 
-The API currently supports human and mouse analyses. The calculation
-implementations and their defaults are part of the source and should be checked
-alongside the versions of the R/Bioconductor packages and annotation database
-used by a deployment.
+The API currently supports Arabidopsis thaliana, Mus musculus and Homo sapiens organisms.
 
 - **Differential expression (DE):** The selectable backends are R DESeq2,
   RustDESeq2, and Limma-Voom. The standard design compares reference and
@@ -93,6 +96,12 @@ method assumptions and validate results for their study.
 
 ## Data handling and privacy boundaries
 
+For the in-browser workflows no user data is uploaded to the server.
+Bearer JWT authorization token is used in the header of the gene annotations requests
+to the server. No user genes are provided in such requests, those are full organism 
+and generic gene set returns only.
+
+For the server-side workflow:
 - The worker monitor runs cleanup hourly and removes analysis sessions that
   have been inactive for more than 7 days. Sessions marked as running are
   excluded. Analysis sessions are not backed up; if server or storage failure

@@ -56,7 +56,7 @@ jobs:
       - name: Install R dependencies
         run: |
           Rscript -e 'install.packages(c(
-            "BiocManager", "data.table", "DBI", "digest", "dplyr", "fst",
+            "BiocManager", "curl", "data.table", "DBI", "digest", "dplyr", "fst",
             "jsonlite", "liteq", "mirai", "nanonext", "openssl", "readxl",
             "RestRserve", "RSQLite", "uuid", "yaml"
           ), repos = "https://cloud.r-project.org")'

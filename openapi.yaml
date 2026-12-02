@@ -74,11 +74,14 @@ paths:
       summary: Get reference gene sets for browser-local GSEA
       description: |
         Returns gene-set membership and annotations for one supported
-        organism and whitelisted collection. This is public reference data
-        only. MSigDB collections are available for mouse and human; Arabidopsis
-        uses GOA and the plant pathway sources (Plant Reactome, WikiPathways).
+        organism and whitelisted collection. Requires a valid Supabase access
+        token. MSigDB collections are available for mouse and human;
+        Arabidopsis uses GOA and the plant pathway sources (Plant Reactome,
+        WikiPathways).
       tags:
         - System
+      security:
+        - supabaseBearer: []
       parameters:
         - name: organism
           in: query
@@ -115,6 +118,69 @@ paths:
                 $ref: '#/components/schemas/LocalGSEAGeneSets'
         '400':
           description: Unsupported organism or collection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: A valid sign-in is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Supabase authentication could not be verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Reference database could not be read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /gene-info:
+    get:
+      operationId: getLocalGeneInfo
+      summary: Get compact gene annotations
+      description: |
+        Returns the map of gene identifiers, symbols, descriptions,
+        and Entrez identifiers for one supported organism. Requires a valid
+        Supabase access token.
+      tags:
+        - System
+      security:
+        - supabaseBearer: []
+      parameters:
+        - name: organism
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [Mus musculus, Homo sapiens, Arabidopsis thaliana]
+      responses:
+        '200':
+          description: Gene annotations for the selected organism
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalGeneInfo'
+        '400':
+          description: Unsupported organism
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: A valid sign-in is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Supabase authentication could not be verified
           content:
             application/json:
               schema:
@@ -258,8 +324,8 @@ paths:
               - No count data available for analysis
               - Duplicate column names
               - Gene names column contains empty/null values (row numbers in meta)
-              - Duplicate ENSEMBL IDs detected (row numbers in meta)
-              - Invalid ENSEMBL ID format (expected ENSXXXXXXXXXXX pattern, rows in meta)
+              - Duplicate gene IDs detected (row numbers in meta)
+              - Invalid gene ID format (organism-specific, e.g. Ensembl IDs or Arabidopsis AGI locus codes; rows in meta)
               - Too many sample columns (max 18)
               - Non-numeric values in sample columns (row numbers in meta)
               - Negative count values detected (row numbers in meta)
@@ -713,8 +779,8 @@ paths:
           description: >
             DE analysis preparation failed due to invalid data. Possible errors:
             - Gene names column contains no data
-            - Invalid ENSEMBL IDs detected (check message for row numbers)
-            - Duplicate ENSEMBL IDs detected (check message for row numbers)
+            - Invalid gene IDs detected (check message for row numbers)
+            - Duplicate gene IDs detected (check message for row numbers)
             - Advanced design validation failed (see message)
             - Some selected samples don't have valid condition values
           content:
@@ -1108,6 +1174,11 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 
 components:
+  securitySchemes:
+    supabaseBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
     VersionsResponse:
       type: object
@@ -1712,6 +1783,34 @@ components:
               genes:
                 type: string
                 description: Slash-separated Ensembl gene identifiers.
+    LocalGeneInfo:
+      type: object
+      required: [organism, genes]
+      properties:
+        organism:
+          type: string
+          enum: [Mus musculus, Homo sapiens, Arabidopsis thaliana]
+        genes:
+          type: array
+          items:
+            type: object
+            required: [id, symbol, geneInfo, entrez, entrezNcbi]
+            properties:
+              id:
+                type: string
+                description: Stable Ensembl or Arabidopsis AGI gene identifier.
+              symbol:
+                type: [string, "null"]
+                description: External gene symbol, when available.
+              geneInfo:
+                type: [string, "null"]
+                description: Gene description, when available.
+              entrez:
+                type: [string, "null"]
+                description: Ensembl-linked Entrez identifier, when available.
+              entrezNcbi:
+                type: [string, "null"]
+                description: NCBI Entrez identifier, when available.
     GeneSetCollection:
       type: string
       description: |

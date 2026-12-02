@@ -25,6 +25,7 @@ source("api/helpers/analysis_state.R")
 source("api/tasks/queue.R")
 source("api/helpers/validation.R")
 source("api/helpers/error_handling.R")
+source("api/helpers/authentication.R")
 source("api/helpers/file_handling.R")
 source("api/helpers/sample_sheet_helpers.R")
 source("api/helpers/content_types.R")
@@ -38,6 +39,8 @@ source("api/helpers/cors.R")
 source("api/helpers/versions.R")
 source("api/helpers/dataset_loader.R")
 source("api/helpers/gene_sets_reference.R")
+source("api/helpers/gene_info_reference.R")
+GENE_INFO_JSON_CACHE <- prebuild_local_gene_info_json_cache()
 source("api/helpers/build_info.R")
 source("api/helpers/results_cache.R")
 source("api/helpers/queue_stats.R")
@@ -128,5 +131,21 @@ if (!interactive()) {
   on.exit({
     try(Rserve::shutdown(), silent = TRUE)
   }, add = TRUE)
-  backend$start(app, http_port = API_PORT, background = FALSE)
+  if (identical(
+    # Avoid bearer token external verification for the local development
+    Sys.getenv("GENLYZER_LOCAL_REFERENCE_AUTH_BYPASS", unset = ""),
+    "1"
+  )) {
+    message(
+      "Local reference auth bypass is enabled; binding the API to loopback."
+    )
+    backend$start(
+      app,
+      http_port = API_PORT,
+      remote = FALSE,
+      background = FALSE
+    )
+  } else {
+    backend$start(app, http_port = API_PORT, background = FALSE)
+  }
 }
