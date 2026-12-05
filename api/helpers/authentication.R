@@ -1,4 +1,4 @@
-validate_supabase_access_token <- function(token) {
+supabase_auth_config <- function() {
   supabase_url <- sub(
     "/+$",
     "",
@@ -7,23 +7,49 @@ validate_supabase_access_token <- function(token) {
   publishable_key <- trimws(
     Sys.getenv("SUPABASE_PUBLISHABLE_KEY", unset = "")
   )
-  if (!nzchar(supabase_url) || !nzchar(publishable_key) ||
-      !requireNamespace("curl", quietly = TRUE)) {
-    return(NA)
+
+  problem <- NULL
+  if (!nzchar(supabase_url)) {
+    problem <- "SUPABASE_URL is not set"
+  } else if (!nzchar(publishable_key)) {
+    problem <- "SUPABASE_PUBLISHABLE_KEY is not set"
+  } else {
+    is_https <- grepl("^https://", supabase_url, ignore.case = TRUE)
+    is_loopback_http <- grepl(
+      "^http://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?$",
+      supabase_url,
+      ignore.case = TRUE
+    )
+    if (!is_https && !is_loopback_http) {
+      problem <- paste(
+        "SUPABASE_URL must use https:// (or http://localhost",
+        "for local development)"
+      )
+    } else if (!requireNamespace("curl", quietly = TRUE)) {
+      problem <- "the R package 'curl' is not installed"
+    }
   }
-  is_https <- grepl("^https://", supabase_url, ignore.case = TRUE)
-  is_loopback_http <- grepl(
-    "^http://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?$",
-    supabase_url,
-    ignore.case = TRUE
+
+  list(
+    url = supabase_url,
+    key = publishable_key,
+    problem = problem
   )
-  if (!is_https && !is_loopback_http) return(NA)
+}
+
+supabase_auth_config_problem <- function() {
+  supabase_auth_config()$problem
+}
+
+validate_supabase_access_token <- function(token) {
+  config <- supabase_auth_config()
+  if (!is.null(config$problem)) return(NA)
 
   handle <- curl::new_handle()
   curl::handle_setheaders(
     handle,
     Authorization = paste("Bearer", token),
-    apikey = publishable_key
+    apikey = config$key
   )
   curl::handle_setopt(
     handle,
@@ -33,7 +59,7 @@ validate_supabase_access_token <- function(token) {
   )
   response <- tryCatch(
     curl::curl_fetch_memory(
-      paste0(supabase_url, "/auth/v1/user"),
+      paste0(config$url, "/auth/v1/user"),
       handle = handle
     ),
     error = function(e) NULL
@@ -101,7 +127,13 @@ require_supabase_auth <- function(request) {
     error = function(e) NA
   )
   if (is.na(validation)) {
-    message("Unable to verify Supabase access token")
+    reason <- supabase_auth_config_problem()
+    if (is.null(reason)) {
+      reason <- paste(
+        "Supabase auth request failed or returned an unexpected response"
+      )
+    }
+    message(sprintf("Unable to verify Supabase access token: %s", reason))
     raise(error_service_unavailable(
       "Authentication service unavailable",
       "The API could not verify the sign-in token at the time."

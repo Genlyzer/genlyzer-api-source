@@ -36,6 +36,32 @@ check(
 )
 Sys.unsetenv(c("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"))
 
+check(
+  "auth config reports a missing URL",
+  identical(supabase_auth_config_problem(), "SUPABASE_URL is not set")
+)
+Sys.setenv(SUPABASE_URL = "https://example.supabase.co")
+check(
+  "auth config reports a missing publishable key",
+  identical(
+    supabase_auth_config_problem(),
+    "SUPABASE_PUBLISHABLE_KEY is not set"
+  )
+)
+Sys.setenv(SUPABASE_PUBLISHABLE_KEY = "test-publishable-key")
+if (requireNamespace("curl", quietly = TRUE)) {
+  check(
+    "auth config accepts HTTPS settings when curl is available",
+    is.null(supabase_auth_config_problem())
+  )
+}
+Sys.setenv(SUPABASE_URL = "http://supabase.example.invalid")
+check(
+  "auth config rejects non-HTTPS URLs",
+  !is.null(supabase_auth_config_problem())
+)
+Sys.unsetenv(c("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"))
+
 validate_supabase_access_token <- function(token) {
   identical(token, "accepted-token")
 }
@@ -71,6 +97,21 @@ check(
   "reference downloads reject invalid tokens",
   identical(as.integer(invalid_token$status_code), 403L)
 )
+
+validate_supabase_access_token <- function(token) NA
+unavailable <- app$process_request(Request$new(
+  path = "/v1/gene-info",
+  method = "GET",
+  parameters_query = list(organism = "Mus musculus"),
+  headers = list(authorization = "Bearer accepted-token")
+))
+check(
+  "reference downloads report auth-service unavailability as 503",
+  identical(as.integer(unavailable$status_code), 503L)
+)
+validate_supabase_access_token <- function(token) {
+  identical(token, "accepted-token")
+}
 
 authorized <- app$process_request(Request$new(
   path = "/v1/gene-info",

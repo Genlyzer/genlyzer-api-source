@@ -114,6 +114,40 @@ on_error() {
 }
 trap 'on_error' ERR
 
+verify_api_auth_environment() {
+  local pid
+  pid="$(systemctl show -p MainPID --value genlyzer-api)"
+  [[ "$pid" =~ ^[0-9]+$ ]] && (( pid > 0 )) &&
+    [[ -r "/proc/$pid/environ" ]] ||
+    {
+      printf 'Could not inspect the genlyzer-api process environment.\n' >&2
+      return 1
+    }
+  python3 - "/proc/$pid/environ" <<'PY'
+import sys
+
+variables = {}
+with open(sys.argv[1], "rb") as handle:
+    for entry in handle.read().split(b"\0"):
+        name, separator, value = entry.partition(b"=")
+        if separator:
+            variables[name.decode("utf-8", "replace")] = value.decode(
+                "utf-8", "replace"
+            )
+
+url = variables.get("SUPABASE_URL", "").strip()
+key = variables.get("SUPABASE_PUBLISHABLE_KEY", "").strip()
+if not url:
+    raise SystemExit("SUPABASE_URL is not set")
+if not key:
+    raise SystemExit("SUPABASE_PUBLISHABLE_KEY is not set")
+if not url.lower().startswith("https://") and not url.lower().startswith(
+    ("http://localhost", "http://127.0.0.1")
+):
+    raise SystemExit("SUPABASE_URL must use https://")
+PY
+}
+
 copy_incoming_files() {
   python3 - "$INCOMING_DIR" "$work_dir" <<'PY'
 import os
@@ -350,6 +384,9 @@ done
 (( healthy == 1 )) || fail "Post-deployment health check failed."
 systemctl is-active --quiet genlyzer-worker || fail "genlyzer-worker is not active after deployment."
 systemctl is-active --quiet genlyzer-api || fail "genlyzer-api is not active after deployment."
+if ! auth_error="$(verify_api_auth_environment 2>&1)"; then
+  fail "genlyzer-api has no usable Supabase auth configuration: ${auth_error}. Authenticated reference endpoints would return 503."
+fi
 
 changes_applied=0
 printf 'Deployed API revision %s (%s).\n' "$source_revision" "$artifact_digest"

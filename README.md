@@ -163,8 +163,9 @@ On pushes to `main`, the workflow runs tests, packages the API source and demo
 fixtures, creates a signed GitHub artifact attestation, and waits for approval
 in the `production` environment before deploying that same artifact without
 rebuilding it. The VPS deployment script checks the artifact digest, blocks
-deployment while analyses are queued or running, preserves runtime data, and
-rolls code back if health checks fail. Because this repository is public,
+deployment while analyses are queued or running, verifies that the restarted
+API process inherited its Supabase auth configuration, preserves runtime data,
+and rolls code back if health checks fail. Because this repository is public,
 GitHub artifact attestations are enabled. Verify the attestation independently
 against the downloaded workflow artifact with GitHub's `gh attestation verify`
 command, and compare the artifact digest with `/v1/build-info` and the

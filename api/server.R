@@ -26,6 +26,25 @@ source("api/tasks/queue.R")
 source("api/helpers/validation.R")
 source("api/helpers/error_handling.R")
 source("api/helpers/authentication.R")
+if (identical(
+  Sys.getenv("GENLYZER_LOCAL_REFERENCE_AUTH_BYPASS", unset = ""),
+  "1"
+)) {
+  message("Supabase reference-data auth bypass is enabled")
+} else {
+  auth_config_problem <- supabase_auth_config_problem()
+  if (is.null(auth_config_problem)) {
+    message("Supabase reference-data auth is configured")
+  } else {
+    message(sprintf(
+      paste0(
+        "WARNING: Supabase reference-data auth is not configured (%s); ",
+        "Gated endpoints will return 503 until it is fixed."
+      ),
+      auth_config_problem
+    ))
+  }
+}
 source("api/helpers/file_handling.R")
 source("api/helpers/sample_sheet_helpers.R")
 source("api/helpers/content_types.R")
