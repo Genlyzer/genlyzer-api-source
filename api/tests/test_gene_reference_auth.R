@@ -65,12 +65,12 @@ Sys.unsetenv(c("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"))
 validate_supabase_access_token <- function(token) {
   identical(token, "accepted-token")
 }
-CORS_ALLOWED_HEADERS <- "Content-Type, Authorization, X-Analysis-Key"
+CORS_ALLOWED_HEADERS <- "Content-Type, Authorization"
 GENE_INFO_JSON_CACHE <- list(
   "Mus musculus" = charToRaw('{"organism":"Mus musculus","genes":[]}')
 )
 app <- Application$new()
-source("api/routes/analyses.R")
+source("api/routes/reference.R")
 
 unauthorized_gene_info <- app$process_request(Request$new(
   path = "/v1/gene-info",

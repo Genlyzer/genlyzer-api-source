@@ -6,7 +6,6 @@ if (!file.exists("api/helpers/gene_sets_reference.R")) {
 }
 
 library(data.table)
-source("api/helpers/validation.R")
 source("api/helpers/gene_sets_reference.R")
 
 checks <- 0L

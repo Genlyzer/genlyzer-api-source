@@ -1,6 +1,6 @@
 # CORS Helpers
 
-CORS_ALLOWED_HEADERS <- "Content-Type, Authorization, X-File-Name, X-Analysis-Key"
+CORS_ALLOWED_HEADERS <- "Content-Type, Authorization"
 
 #' Create a CORS middleware that sets fixed CORS headers
 #' @return RestRserve Middleware object

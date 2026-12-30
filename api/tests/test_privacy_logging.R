@@ -6,6 +6,7 @@ if (!requireNamespace("RestRserve", quietly = TRUE)) {
 }
 
 library(RestRserve)
+source("api/helpers/cors.R")
 source("api/helpers/error_handling.R")
 
 sentinel <- "SENSITIVE_USER_VALUE_SENTINEL"

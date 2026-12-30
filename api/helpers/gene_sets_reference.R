@@ -30,6 +30,45 @@ LOCAL_GSEA_COLLECTIONS <- list(
 )
 LOCAL_GSEA_ORGANISMS <- names(LOCAL_GSEA_COLLECTIONS)
 
+parse_collection_value <- function(collection_value) {
+  if (is.null(collection_value) || length(collection_value) == 0 ||
+        collection_value == "") {
+    stop("No gene set category selected. Please choose a category.")
+  }
+
+  if (grepl("^GOA_GO_", collection_value)) {
+    value <- sub("^GOA_GO_", "", collection_value)
+    if (!(value %in% c("BP+MF+CC", "BP", "CC", "MF"))) {
+      stop("Invalid GOA GO value")
+    }
+    return(list(collection = "GOA_GO", value = value))
+  }
+
+  if (grepl("^MSigDB_GO_", collection_value)) {
+    value <- sub("^MSigDB_GO_", "", collection_value)
+    if (!(value %in% c("BP+MF+CC", "BP", "CC", "MF"))) {
+      stop("Invalid MSigDB GO value")
+    }
+    return(list(collection = "MSigDB_GO", value = value))
+  }
+
+  direct_collections <- c(
+    "MSigDB_Hallmark",
+    "MSigDB_Reactome",
+    "MSigDB_KEGG_MEDICUS",
+    "MSigDB_KEGG_LEGACY",
+    "MSigDB_WikiPathways",
+    "MSigDB_BIOCARTA",
+    "PlantReactome",
+    "WikiPathways"
+  )
+  if (collection_value %in% direct_collections) {
+    return(list(collection = collection_value, value = NULL))
+  }
+
+  stop("Invalid collection selection")
+}
+
 validate_local_gene_set_request <- function(organism, collection_value) {
   if (is.null(organism) || length(organism) != 1L ||
         !is.character(organism) || !organism %in% LOCAL_GSEA_ORGANISMS) {

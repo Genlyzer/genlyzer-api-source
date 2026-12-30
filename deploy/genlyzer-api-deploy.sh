@@ -3,14 +3,12 @@ set -Eeuo pipefail
 umask 077
 
 APP_DIR=/opt/genlyzer
-SERVICE_USER=genlyzer
 INCOMING_DIR=/var/lib/genlyzer-deploy/incoming
 STATE_DIR=/var/lib/genlyzer-api-deploy
 BACKUP_ROOT="$STATE_DIR/backups"
 BUILD_INFO=/etc/genlyzer/build-info
 
 api_stopped=0
-worker_stopped=0
 changes_applied=0
 work_dir=
 backup_dir=
@@ -29,7 +27,7 @@ if (( EUID != 0 )); then
 fi
 (( $# == 0 )) || fail "This command does not accept arguments."
 
-for command in curl flock install python3 rsync sha256sum sudo systemctl tar; do
+for command in curl flock install python3 rsync sha256sum systemctl tar; do
   command -v "$command" >/dev/null 2>&1 || fail "Required command is missing: $command"
 done
 
@@ -40,7 +38,6 @@ done
 [[ "$(stat -c '%U:%a' "$INCOMING_DIR")" == "genlyzer-deploy:700" ]] ||
   fail "Deployment incoming directory must be owned by genlyzer-deploy with mode 700."
 [[ -x /usr/bin/Rscript ]] || fail "Rscript is missing."
-id "$SERVICE_USER" >/dev/null 2>&1 || fail "Service account '$SERVICE_USER' is missing."
 
 install -d -o root -g root -m 0700 "$BACKUP_ROOT"
 install -d -o root -g root -m 0755 /etc/genlyzer
@@ -64,7 +61,6 @@ rollback() {
   local failed=0
   set +e
   systemctl stop genlyzer-api >/dev/null 2>&1 || failed=1
-  systemctl stop genlyzer-worker >/dev/null 2>&1 || failed=1
   rsync -a --delete \
     --exclude='/session_data/' \
     --exclude='/queue/' \
@@ -80,7 +76,6 @@ rollback() {
   else
     rm -f -- "$BUILD_INFO" || failed=1
   fi
-  systemctl start genlyzer-worker || failed=1
   systemctl start genlyzer-api || failed=1
   set -e
   return "$failed"
@@ -90,15 +85,11 @@ recover_on_failure() {
   if [[ "$changes_applied" == 1 ]]; then
     printf 'Deployment failed; restoring the previous API code.\n' >&2
     if ! rollback; then
-      printf 'ERROR: Automatic rollback was incomplete; inspect both systemd units.\n' >&2
+      printf 'ERROR: Automatic rollback was incomplete; inspect the genlyzer-api unit.\n' >&2
     else
       changes_applied=0
     fi
   else
-    if [[ "$worker_stopped" == 1 ]]; then
-      systemctl start genlyzer-worker || printf 'ERROR: Could not restart genlyzer-worker.\n' >&2
-      worker_stopped=0
-    fi
     if [[ "$api_stopped" == 1 ]]; then
       systemctl start genlyzer-api || printf 'ERROR: Could not restart genlyzer-api.\n' >&2
       api_stopped=0
@@ -191,20 +182,18 @@ allowed_dirs = {
     f"{prefix}/api/config",
     f"{prefix}/api/helpers",
     f"{prefix}/api/routes",
-    f"{prefix}/api/tasks",
-    f"{prefix}/api/demo-data",
 }
 allowed_files = {
     f"{prefix}/openapi.yaml",
     f"{prefix}/api/server.R",
     f"{prefix}/api/config/database_config.R",
-    f"{prefix}/api/demo-data/demo_counts.csv",
-    f"{prefix}/api/demo-data/demo_sample_sheet.csv",
 }
 required_files = allowed_files | {
+    f"{prefix}/api/helpers/authentication.R",
     f"{prefix}/api/helpers/build_info.R",
-    f"{prefix}/api/routes/analyses.R",
-    f"{prefix}/api/tasks/start_workers.R",
+    f"{prefix}/api/helpers/gene_info_reference.R",
+    f"{prefix}/api/helpers/gene_sets_reference.R",
+    f"{prefix}/api/routes/reference.R",
 }
 max_uncompressed_size = 512 * 1024 * 1024
 
@@ -227,7 +216,7 @@ try:
                 parts = path.parts
                 is_r_source = (
                     len(parts) == 4
-                    and parts[2] in {"helpers", "routes", "tasks"}
+                    and parts[2] in {"helpers", "routes"}
                     and parts[0:2] == (prefix, "api")
                     and parts[3].endswith(".R")
                 )
@@ -276,41 +265,9 @@ tar -xzf "$work_dir/api-source.tar.gz" --no-same-owner -C "$work_dir/extracted"
 [[ -d "$work_dir/extracted/genlyzer-api/api" ]] || fail "API artifact did not extract correctly."
 
 systemctl is-active --quiet genlyzer-api || fail "genlyzer-api must be active before deployment."
-systemctl is-active --quiet genlyzer-worker || fail "genlyzer-worker must be active before deployment."
 systemctl stop genlyzer-api
 api_stopped=1
 
-if ! queue_counts="$(
-  cd "$APP_DIR"
-  sudo -H -u "$SERVICE_USER" /usr/bin/Rscript --vanilla - <<'RS'
-queue_path <- "api/queue_liteq/liteq.sqlite"
-if (!file.exists(queue_path)) stop("Queue database is unavailable")
-source("api/helpers/queue_stats.R")
-check_queue_table <- function(path) {
-  con <- DBI::dbConnect(RSQLite::SQLite(), dbname = path)
-  on.exit(DBI::dbDisconnect(con), add = TRUE)
-  if (!DBI::dbExistsTable(con, queue_table_name())) {
-    stop("Queue table is unavailable")
-  }
-}
-check_queue_table(queue_path)
-counts <- queue_status_counts(queue_path)
-cat(counts$ready, counts$working, sep = " ")
-RS
-)"; then
-  fail "Could not safely inspect the analysis queue; no code was changed."
-fi
-read -r queued_count working_count <<< "$queue_counts"
-[[ "$queued_count" =~ ^[0-9]+$ && "$working_count" =~ ^[0-9]+$ ]] ||
-  fail "Queue status could not be parsed; no code was changed."
-if (( queued_count > 0 || working_count > 0 )); then
-  systemctl start genlyzer-api
-  api_stopped=0
-  fail "Deployment blocked: queue has $queued_count queued and $working_count running analysis task(s)."
-fi
-
-systemctl stop genlyzer-worker
-worker_stopped=1
 backup_dir="$(mktemp -d "$BACKUP_ROOT/api-before.XXXXXXXX")"
 rsync -a \
   --exclude='/session_data/' \
@@ -349,8 +306,6 @@ chmod 0644 "$build_info_tmp"
 mv -f -- "$build_info_tmp" "$BUILD_INFO"
 build_info_tmp=
 
-systemctl start genlyzer-worker
-worker_stopped=0
 systemctl start genlyzer-api
 api_stopped=0
 
@@ -382,7 +337,6 @@ sys.exit(0 if isinstance(data, dict) and {"mus_musculus", "homo_sapiens"} <= dat
   sleep 2
 done
 (( healthy == 1 )) || fail "Post-deployment health check failed."
-systemctl is-active --quiet genlyzer-worker || fail "genlyzer-worker is not active after deployment."
 systemctl is-active --quiet genlyzer-api || fail "genlyzer-api is not active after deployment."
 if ! auth_error="$(verify_api_auth_environment 2>&1)"; then
   fail "genlyzer-api has no usable Supabase auth configuration: ${auth_error}. Authenticated reference endpoints would return 503."

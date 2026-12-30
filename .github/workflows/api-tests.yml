@@ -48,7 +48,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes \
-            cmake \
             libcurl4-openssl-dev \
             libssl-dev \
             libxml2-dev
@@ -56,18 +55,9 @@ jobs:
       - name: Install R dependencies
         run: |
           Rscript -e 'install.packages(c(
-            "BiocManager", "curl", "data.table", "DBI", "digest", "dplyr", "fst",
-            "jsonlite", "liteq", "mirai", "nanonext", "openssl", "readxl",
-            "RestRserve", "RSQLite", "uuid", "yaml"
+            "curl", "data.table", "DBI", "jsonlite",
+            "RestRserve", "RSQLite", "yaml"
           ), repos = "https://cloud.r-project.org")'
-          Rscript -e 'BiocManager::install(
-            c(
-              "DESeq2", "S4Vectors", "SummarizedExperiment",
-              "edgeR", "limma", "clusterProfiler"
-            ),
-            ask = FALSE,
-            update = FALSE
-          )'
 
       - name: Parse R source and OpenAPI specification
         run: |
@@ -89,7 +79,7 @@ jobs:
           set -euo pipefail
           mkdir -p package
           git archive --format=tar --prefix=genlyzer-api/ "$GITHUB_SHA" \
-            api/server.R api/config api/helpers api/routes api/tasks api/demo-data openapi.yaml \
+            api/server.R api/config api/helpers api/routes openapi.yaml \
             | gzip -n > package/api-source.tar.gz
           echo "digest=sha256:$(sha256sum package/api-source.tar.gz | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
           echo "build_timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"

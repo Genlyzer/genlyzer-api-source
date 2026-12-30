@@ -31,8 +31,8 @@ problem_details <- function(type = "about:blank", title, status, detail = NULL, 
 
 add_cors_headers <- function(err) {
   err$set_header("Access-Control-Allow-Origin", "*")
-  err$set_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH")
-  err$set_header("Access-Control-Allow-Headers", "Content-Type, X-File-Name, Authorization, X-Analysis-Key")
+  err$set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+  err$set_header("Access-Control-Allow-Headers", CORS_ALLOWED_HEADERS)
   err$set_header("Access-Control-Max-Age", "86400")
   err
 }
@@ -57,41 +57,11 @@ error_not_found <- function(title, detail = NULL, meta = NULL) {
   )))
 }
 
-# 409 Conflict error
-error_conflict <- function(title, detail = NULL, meta = NULL) {
-  add_cors_headers(HTTPError$conflict(body = problem_details(
-    title = title,
-    status = 409,
-    detail = detail,
-    meta = meta
-  )))
-}
-
-# 422 Unprocessable Entity error
-error_unprocessable <- function(title, detail = NULL, meta = NULL) {
-  add_cors_headers(HTTPError$unprocessable_entity(body = problem_details(
-    title = title,
-    status = 422,
-    detail = detail,
-    meta = meta
-  )))
-}
-
 # 403 Forbidden error
 error_forbidden <- function(title, detail = NULL, meta = NULL) {
   add_cors_headers(HTTPError$forbidden(body = problem_details(
     title = title,
     status = 403,
-    detail = detail,
-    meta = meta
-  )))
-}
-
-# 410 Gone error (completed results evicted from the shared cache)
-error_gone <- function(title, detail = NULL, meta = NULL) {
-  add_cors_headers(HTTPError$gone(body = problem_details(
-    title = title,
-    status = 410,
     detail = detail,
     meta = meta
   )))
@@ -115,24 +85,6 @@ error_internal_error <- function(title = "Internal Server Error", detail = NULL,
     detail = detail,
     meta = meta
   )))
-}
-
-# 507 Insufficient Storage error
-error_insufficient_storage <- function(title, detail = NULL, meta = NULL) {
-  add_cors_headers(HTTPError$insufficient_storage(body = problem_details(
-    title = title,
-    status = 507,
-    detail = detail,
-    meta = meta
-  )))
-}
-
-write_json <- function(obj, file, pretty = FALSE, auto_unbox = TRUE) {
-  jsonlite::write_json(obj, file, pretty = pretty, auto_unbox = auto_unbox)
-}
-
-read_json <- function(file) {
-  jsonlite::read_json(file)
 }
 
 success_response <- function(response, data, status_code = 200L) {
