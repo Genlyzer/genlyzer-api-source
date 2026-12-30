@@ -4,6 +4,8 @@ This repository publishes the Genlyzer API's analysis request, data-handling,
 and calculation pipelines. Genlyzer users and researchers can inspect how
 this API code handles analysis inputs.
 
+UPDATE from December 30, 2026: Genlyzer UI moved to all in browser workflows only, so the calculations APIs presented in this repo is no longer used by the app.
+
 ## Source-release scope
 
 The API source, tests, OpenAPI contract, and public demo fixtures in
